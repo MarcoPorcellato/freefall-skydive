@@ -1,5 +1,7 @@
 # Freefall on Apple M4 Max (36 GB): evaluation and setup map
 
+> **Follow-up, 2026-12-21:** The user cloned and built the app successfully and granted all three onboarding permissions. The selected model strategy is now Qwen3.5-9B MLX 4-bit (stock Freefall + separate STT), then Gemma 4 12B QAT MLX. See [MLX qualification plan](MLX-QUALIFICATION.md) for the current model ranking, installation state, commands and benchmark methodology. Earlier status below is the initial inspection record, not current state.
+
 **Status, 2026-12-21:** research and local read-only inventory completed; installation, real UI actions, inference performance and privacy egress tests are **not yet qualified**. This document records a target profile, not measured performance. It intentionally does not include credentials, absolute user-specific paths or private logs because this fork is public.
 
 ## 1. Baseline / checkout
