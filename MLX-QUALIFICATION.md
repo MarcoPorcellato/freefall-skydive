@@ -150,3 +150,15 @@ Engineering gates, in order:
 6. **Optional MTP:** only after C/B stable. Use the matching MLX assistant, not existing GGUF MTP. Check runtime support for speculative decode with multimodal inputs, exact model match, and actual speed/quality. Repeat baseline without speculative decoding for comparability.
 
 The target is a usable agent, not a higher parameter count or theoretical throughput. Preserve standard Freefall as a reproducible control and make changes on a separate development branch when baseline evidence exists.
+
+## First real component smoke tests (21 Dec 2026)
+
+**PASS — model assets and individual components, not yet integrated GUI benchmark.** The resumed encoder transfer finished and matched the original SHA-256; local CLI reports `parakeet:v3 ready`. Qwen was selected in LM Studio as local model key `qwen3.5-9b` (the HF repository string was not accepted as a load key), identifier `qwen3.5-9b-mlx-4bit`, 8192 context; LM Studio reported model load 25.41 s and 5.57 GiB. Local `GET http://127.0.0.1:1234/v1/models` exposed that identifier.
+
+| Test | Result | Measured observation |
+|---|---|---|
+| Qwen synthetic 640×360 image, red rectangle left/blue right, streamed response | PASS, correct colors both times | Default: first visible content 5.912 s, total 6.085 s, 98 completion tokens including 81 reasoning tokens |
+| Same image, requested `reasoning_effort=none` | PASS, correct colors; **thinking not disabled** | First visible content 2.701 s, total 2.867 s, 175 completion tokens including 158 reasoning; likely warm/cache effects, not a controlled comparison |
+| Parakeet direct ONNX test, Italian synthetic local macOS voice Alice, “Apri la ricerca e trova la cartella documenti.” | PASS, exact transcript | WAV 2.622 s; cold model load 1.893 s; transcription 0.234 s after load (~11.2× real time for this one clip) |
+
+Both first tests ran concurrently and use synthetic, non-sensitive data; individual timings are first smoke datapoints only, no claim of stable throughput, p95, real microphone accuracy, actual click accuracy, or end-to-end voice-to-action latency. The first local API probe needed `httpx.Client(trust_env=False)` due to inherited proxy settings; never send local screenshots via proxy. The subsequent API calls used the loopback address explicitly. The GUI’s last readiness snapshot was still Demo (screen and AX available; no screen frames recorded yet). Next: external stock brain, private dry-run, then fixture benchmark. The `reasoning_effort=none` experiment did not eliminate reasoning; verify a runtime-level thinking toggle separately, preserve default baseline before making changes.
