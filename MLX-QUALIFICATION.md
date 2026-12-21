@@ -27,6 +27,35 @@ cd "$HOME/Documents/CODICE con VS CODE/FreeFall-Skydive"
 ./.venv/bin/freefall speech-model install parakeet:v3
 ```
 
+
+### Parakeet download incident (21 Dec 2026)
+
+The Mac has Python 3.13.15, onnx-asr 0.13.0, onnxruntime 1.23.2, and NumPy installed; Freefall reports a supported Python/runtime. Speech model directory existed but was empty. This matches the upstream Freefall v0.3.0 issues [#1720](https://github.com/walidboulanouar/freefall/issues/1720) and [#2059](https://github.com/walidboulanouar/freefall/issues/2059): the original pinned Hugging Face revision no longer resolves. [PR #2430](https://github.com/walidboulanouar/freefall/pull/2430) reports a successful download from an earlier revision containing identical bytes; [PR #2134](https://github.com/walidboulanouar/freefall/pull/2134) proposes pinned mirrors with the same Parakeet hashes. These PRs were open at inspection. The restricted shell could not directly reach Hugging Face, so no download was performed here.
+
+Workaround preserving the stock Freefall baseline: run the existing installer in a one-shot Python process with the alternative immutable revision, leaving its original file names, byte sizes and SHA-256 checks intact and not modifying Git-tracked source:
+```sh
+cd "$HOME/Documents/CODICE con VS CODE/FreeFall-Skydive"
+./.venv/bin/python - <<'PY'
+from dataclasses import replace
+from freefall.audio import local_speech as s
+
+key = "parakeet:v3"
+s.MODELS[key] = replace(
+    s.MODELS[key], revision="676e7dfc730a954fba4463b3c03611ab513fa273"
+)
+last = [-1]
+def progress(frac):
+    pct = int(frac * 100)
+    if pct // 5 != last[0]:
+        last[0] = pct // 5
+        print(f"Download: {pct}%", flush=True)
+print(s.install(key, progress))
+assert s.problem(key) is None, s.problem(key)
+PY
+./.venv/bin/freefall speech-model status parakeet:v3
+```
+The alternative revision still needs to be downloaded from a network-enabled terminal and verified; expected total bytes: 670,480,073. If unavailable, the open mirror PR supplies `repo="loootai/parakeet-tdt-0.6b-v3-onnx"`, `revision="2575c7ab2a648f48deabb288bf71ff9ee868d59e"` with the same Parakeet manifest. Do not remove checksum validation or blindly pin `main`. Once the CLI reports ready, reopen Freefall and select Parakeet; verify an actual Italian audio request rather than relying solely on file status.
+
 Open LM Studio, then from a normal Terminal (network-enabled; not the restricted agent shell):
 ```sh
 LMS="$HOME/.lmstudio/bin/lms"
