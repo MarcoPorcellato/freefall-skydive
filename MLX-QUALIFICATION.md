@@ -56,6 +56,23 @@ PY
 ```
 The alternative revision still needs to be downloaded from a network-enabled terminal and verified; expected total bytes: 670,480,073. If unavailable, the open mirror PR supplies `repo="loootai/parakeet-tdt-0.6b-v3-onnx"`, `revision="2575c7ab2a648f48deabb288bf71ff9ee868d59e"` with the same Parakeet manifest. Do not remove checksum validation or blindly pin `main`. Once the CLI reports ready, reopen Freefall and select Parakeet; verify an actual Italian audio request rather than relying solely on file status.
 
+
+**Follow-up:** the user successfully downloaded Qwen3.5-9B-4bit MLX (two safetensor shards, tokenizer and vision processor files present). Retrying Parakeet with the earlier revision transferred and verified the config, vocabulary, and int8 decoder; a transport `ReadError / Connection reset by peer` interrupted the remaining 652,183,999-byte encoder. All three existing SHA-256 digests match the stock manifest. This confirms the revision fix for the first three files; the remaining download is not yet complete. Use a retryable, resumable transfer to a temporary filename and install it only if the expected SHA-256 matches:
+```sh
+(
+D="$HOME/Library/Application Support/Freefall/models/parakeet-tdt-0.6b-v3-int8"
+cd "$D" || exit 1
+F=encoder-model.int8.onnx
+URL="https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/676e7dfc730a954fba4463b3c03611ab513fa273/$F"
+for i in {1..10}; do
+  curl -fL -C - --connect-timeout 30 -o "$F.part" "$URL" && break
+  sleep 3
+done
+printf '%s  %s\n' 6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09 "$F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
+)
+```
+Only report-ready after the verified encoder is installed. If the CDN refuses resume or serves a different file, do not rename a mismatched file; try the pinned mirror from PR #2134 and recheck the identical hash. No source modifications are needed.
+
 Open LM Studio, then from a normal Terminal (network-enabled; not the restricted agent shell):
 ```sh
 LMS="$HOME/.lmstudio/bin/lms"
