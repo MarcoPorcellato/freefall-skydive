@@ -1,0 +1,106 @@
+# MLX qualification: Qwen3.5-9B baseline → Gemma 4 12B QAT
+
+Decision recorded 2026-12-21. This plan supersedes the earlier candidate ranking in [LOCAL-M4-MAX.md](LOCAL-M4-MAX.md): **use Qwen3.5-9B 4-bit MLX with Freefall unmodified and separate local STT first**, then experimentally evolve towards Gemma 4 12B QAT on MLX with native audio input. Do not mix GGUF and MLX assets. No performance or integration result is claimed before measured evidence.
+
+## Verified environment
+
+- Apple M4 Max 36 GB, macOS 15.7.3 arm64, approximately 41 GiB free disk at inspection.
+- Fork cloned into `$HOME/Documents/CODICE con VS CODE/FreeFall-Skydive` on main at `ad68730` before this documentation change. The user successfully built and opened native Freefall.app, FixtureApp and freefall-client from the fork. The startup screen and subsequent permissions page (all 3 allowed: Accessibility, Screen Recording, Microphone) were observed. Onboarding/voice selection and a real request still need confirmation. Do not upload screenshots or raw readiness reports from the user's desktop.
+- LM Studio and its arm64 MLX Metal backend are installed. At inspection, its local endpoint was not reachable from the restricted session. The exact requested checkpoints were not found in inspected model cache folders; the existing Gemma GGUF projector and MTP are not compatible with MLX weights. No download performed in the restricted session.
+
+## 1. Selected checkpoints
+
+| Profile | Model (verify live model revision before download) | Published approximate weight size | Role |
+|---|---|---:|---|
+| A | [mlx-community/Qwen3.5-9B-4bit](https://huggingface.co/mlx-community/Qwen3.5-9B-4bit) | 5.95 GB | Standard unmodified Freefall, vision + text |
+| B | [mlx-community/gemma-4-12B-it-qat-4bit](https://huggingface.co/mlx-community/gemma-4-12B-it-qat-4bit) | 11 GB | Same Freefall + same STT, isolate model difference |
+| C | B, with explicitly verified MLX native audio input | Same resident target weights, runtime overhead to measure | Experimental integrated audio + screenshots |
+| D | C or B, optional [matching Gemma QAT MTP assistant](https://huggingface.co/mlx-community/gemma-4-12B-it-qat-assistant-4bit) | Additional weights/runtime | Only after a no-MTP comparison is accepted |
+
+Qwen model card uses mlx-vlm and is vision-capable. Do not accidentally select a text-only conversion or `mlx_lm.server` if it does not support vision. Gemma QAT model uses weights originating from a quantization-aware-trained base; the MLX conversion and audio path still require qualification. [Google Gemma QAT guidance](https://github.com/google-gemma/gemma-skills/blob/main/skills/gemma-dev/SKILL.md) and [12B developer guide](https://developers.googleblog.com/gemma-4-12b-the-developer-guide/). The listed sizes are files, not RAM. Run one model at a time (both checkpoints stored on disk is acceptable if free space remains adequate). Qwen + Gemma downloads total ~17 GB, before speech weights or additional caches. No duplicate GGUF downloads.
+
+## 2. Baseline A: stock Freefall + LM Studio MLX + Parakeet
+
+Complete onboarding using Demo; do not enter a hosted API key. Keep Privacy > Private (one non-sensitive target), confirmations ON, Drive OFF and Live OFF. Select local Parakeet v3 under Voice, and Italian where available. To install the speech model through CLI if not already downloaded:
+```sh
+cd "$HOME/Documents/CODICE con VS CODE/FreeFall-Skydive"
+./.venv/bin/freefall speech-model install parakeet:v3
+```
+
+Open LM Studio, then from a normal Terminal (network-enabled; not the restricted agent shell):
+```sh
+LMS="$HOME/.lmstudio/bin/lms"
+"$LMS" get https://huggingface.co/mlx-community/Qwen3.5-9B-4bit --mlx
+"$LMS" ls
+```
+Confirm the precise local model key and MLX runtime before loading. Use a meaningful API identifier so Freefall detects Qwen3.5 coordinate conventions.
+```sh
+"$LMS" load "mlx-community/Qwen3.5-9B-4bit" \
+  --identifier qwen3.5-9b-mlx-4bit --context-length 8192
+"$LMS" server start --bind 127.0.0.1 --port 1234
+curl -fsS http://127.0.0.1:1234/v1/models
+```
+If the model key differs, use the exact key shown by `lms ls`. Confirm actual ID and no unrelated models sharing the benchmark server. Enable vision and use MLX runtime; confirm endpoint responds to a synthetic image via `/v1/chat/completions` with `image_url`, not just text. Keep thinking off if the runtime exposes that setting, verify streamed textual commands; record actual setting rather than assuming it.
+
+Upstream GUI Local means Ollama, so stock code must connect to an externally started Freefall brain rather than mislabeling the provider. Disable “Start the brain automatically” in Settings; set local brain URL `ws://127.0.0.1:8765/v1/session`. Do not start a second brain over a port already occupied. Select non-Demo local option if required by the app (Demo restricts execution to dry-run), and verify the actual connected session reports LM Studio/Qwen; if GUI disclosure does not correctly match the external backend, stop and investigate before allowing screen actions. In a separate Terminal:
+```sh
+cd "$HOME/Documents/CODICE con VS CODE/FreeFall-Skydive"
+./.venv/bin/freefall serve --host 127.0.0.1 --port 8765 \
+  --provider lmstudio:qwen3.5-9b-mlx-4bit \
+  --decider local --stt parakeet:v3 --stt-language it
+```
+No app code modification needed for this baseline. If the stock app's GUI has trouble attaching to a custom provider, use the stock CLI, not a simultaneous code change:
+```sh
+./.venv/bin/freefall run --dry-run --text "Apri la ricerca nell'app di prova" \
+  --provider lmstudio:qwen3.5-9b-mlx-4bit --decider local
+```
+CLI screen capture requires separate terminal permissions; do not grant them unless needed. Use synthetic content.
+
+## 3. Comparable benchmark
+
+First validate screen+text dry-run, then push-to-talk. Use an identical same-runtime comparison with Qwen and Gemma before changing audio architecture. Test pinned settings (capture 1280 px edge, 4 fps, JPEG 70, one image per turn, 600 max output tokens, 8k context, local decider, same speech model and prompts). Keep laptop power state and other workloads recorded. Check memory pressure and increment of swap rather than just free memory. No real email, browser password, financial accounts or business files should be visible.
+
+Upstream contains an end-to-end benchmark using FixtureApp and an independently verified result state. The local build's `bench live --help` was verified: mode `planner` represents the ordinary STT+planner loop, **not hosted Live**. Start with one smoke run; only after success, use ten or more repeats (cold and warm separate). Stop any manual Freefall task first. The harness relaunches/terminates FixtureApp by name and sends input to the synthetic fixture; the native CLI client may need its own OS grants. Keep the fixture visible and use private scope.
+```sh
+./.venv/bin/freefall bench live --modes planner --clients headless \
+  --planner lmstudio:qwen3.5-9b-mlx-4bit --decider local \
+  --stt parakeet:v3 --runs 1 --out-dir /tmp/freefall-qwen-smoke
+```
+After smoke, repeat with `--runs 10` in a fresh output directory. Default fixture request is a generated WAV; use the same compatible 16-bit mono fixture WAV via `--wav` for controlled comparison. Add Italian manual tasks with repeatable audio and known transcripts; do not conflate Italian ASR quality with the fixture's scripted task. Do not report `freefall bench` text pings as visual/UI benchmark results.
+
+| Metric | Measurement |
+|---|---|
+| Task success / failures | Independently verified fixture state, attempted denominator and failure reason |
+| Voice responsiveness | End of speech → STT available → first model token → first validated correct action |
+| Planning speed | Input TTFT, decode tokens/s, turn count, retries |
+| Accuracy | Correct target, wrong target, no-op, safety-blocked command, wrong coordinates |
+| System impact | Peak unified memory, swap delta, memory pressure, cold/warm runs, perceived responsiveness |
+| Safety | Confirmation/stop behavior, no unintended action, no cloud provider calls |
+| Italian speech | Fixed ground-truth WAVs, WER or CER, semantic command accuracy; label fallback explicitly |
+
+Acceptance proposal: no unintended actions or escaped target; benchmark success rate and latency distributions reported rather than cherry-picked. Require ≥90% verified success across at least 10 baseline attempts before progressing to optimization; failures become reproducible issues. Preserve baseline report with commit/model revisions/runtime and configuration. Store only sanitized result aggregates, not raw logs/screenshots, in public repo.
+
+## 4. Gemma B then native audio C
+
+After completing baseline A, download [the QAT MLX model](https://huggingface.co/mlx-community/gemma-4-12B-it-qat-4bit) and load with the same LM Studio MLX baseline settings and STT. Unload the benchmark Qwen model only once its run is finished (do not unload unrelated models). Use a new ID, e.g. `gemma4-12b-qat-mlx-4bit`. Validate vision and test pixel vs 0–1000 grounding on known coordinates; keep the better observed setting. Compare A vs B before changing the voice pipeline.
+
+Native integrated route is a separate engineering project. Freefall's `OpenAICompatibleProvider` currently sends text + image_url, marks audio input unsupported. STT feeds text separately. Proposed design:
+```mermaid
+flowchart LR
+ V[Push-to-talk audio] --> J[Timestamped multimodal request builder]
+ S[Recent screen frame and AX context] --> J
+ J --> G[Gemma 4 12B QAT · MLX VLM runtime]
+ G --> P[Existing streamed command parser]
+ P --> S2[Existing safety and confirm gates]
+ S2 --> E[Targeted executor]
+```
+
+Engineering gates, in order:
+1. **Capability probe:** pin a compatible MLX-VLM version; direct synthetic WAV-only recognition test, image-only task and text+image+audio in the same request. Verify output and token streaming, model processor format, max clip length, sample rate, latency. Do not infer native audio support just from model card or API model list. LM Studio may not expose audio input; consider a dedicated `mlx-vlm` runtime/server or a minimal local adapter if needed. No hosted transfer.
+2. **Control:** route Gemma as separate local STT where supported to compare against Parakeet while keeping planner otherwise unchanged. Detect fallback to Apple/local STT in logs, not merely successful transcription.
+3. **Design:** explicit opt-in experimental provider modality flag, timestamped latest-frame selection, audio buffer limits, cancel/interrupt, bounded context; no bypass of existing parser, safety gate, confirmation, Private, dry-run, or egress allowlist. Keep fallback to baseline architecture with clear status, never cloud.
+4. **Test:** unit tests for payload (audio not silently dropped), endpoint rejection/timeout, cancellation and no late actions, mocked offline multimodal fixtures, consent and local endpoint checks, model/coordinate regressions. Use real safe tasks on fixture only after these pass. Direct model audio does not imply audio output; local macOS speech output can remain separate.
+5. **Compare C vs B** to isolate native audio benefit; compare all against A. Measure audio-to-action latency and accuracy, resource pressure, cancellation and errors, not just tokens/s. If native audio costs more or is less accurate, retain the separate STT path.
+6. **Optional MTP:** only after C/B stable. Use the matching MLX assistant, not existing GGUF MTP. Check runtime support for speculative decode with multimodal inputs, exact model match, and actual speed/quality. Repeat baseline without speculative decoding for comparability.
+
+The target is a usable agent, not a higher parameter count or theoretical throughput. Preserve standard Freefall as a reproducible control and make changes on a separate development branch when baseline evidence exists.
