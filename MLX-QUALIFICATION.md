@@ -207,3 +207,18 @@ User switched from Dry-run to Guide, used Ctrl+Space and asked a short Italian s
 **Gemma next:** started LM Studio download of `mlx-community/gemma-4-12B-it-qat-4bit` (11.02 GB); not yet installed/tested as of this note. Approximately 33 GiB free before downloading; no files deleted and Qwen baseline retained. Gemma 4 12B upstream supports audio inputs, but verify that the exact MLX runtime/API supports them; Freefall's standard chain still routes audio through STT, so first compare vision + text commands with Parakeet held constant. Native audio and real-time interaction are a separate experimental integration, not assumed available from loading Gemma alone.
 
 Follow-up at 18:24 CET: downloaded directory grew to 1.7 GiB (partial shards remain); config reports `gemma4_unified`, nonempty audio and vision config and 4-bit quantization. This is metadata only, not inference validation. LM Studio `lms ps` also revealed the desktop Qwen instance is currently configured with a 262144-token context and parallelism 2, not the earlier headless 8192-token baseline; for a fair comparison reload both models individually with 8192 context and parallelism 1, retain existing templates, record actual load settings and rerun. Guide and the pre-test whole-screen capture setting were restored; no application code changed.
+
+
+## Gemma 4 12B QAT — initial local runtime qualification (21 Dec 2026, 18:49 CET)
+
+Download complete, all three safetensors shards present and LM Studio lists `gemma-4-12b-it-qat` (11.02 GB). Qwen unloaded only (not deleted; configuration and no-thinking override retained). Loaded Gemma individually via `lms load gemma-4-12b-it-qat --context-length 8192 --parallel 1 --identifier gemma-4-12b-it-qat --yes`. Successfully loaded in 12.66 s; reported 10.26 GiB, context 8192, parallel 1. LM Studio CLI reported a nonfatal permission error writing its own CLI preference file; actual load verified by `lms ps`. Mac data volume ~22 GiB available after download.
+
+Direct loopback OpenAI-compatible API tests (stock Gemma template, no custom thinking override):
+
+| Test | Result | Elapsed | First visible token | Completion/reasoning tokens |
+|---|---|---:|---:|---:|
+| Italian one-word capital question | correct Roma | 1.097 s | 1.097 s | 2 / 0 |
+| Synthetic 960×540 red/blue rectangles with Freefall system prompt (norm1000, it, macOS app client) | correct spatial description with `answer` and explicit `done` | 7.997 s | 4.976 s | 84 / 0 |
+| Native audio, local repo English fixture WAV, OpenAI-style `input_audio` in chat/completions | **HTTP 400**: this endpoint accepts only `text` and `image_url` content types | 0.021 s | n/a | n/a |
+
+Explicit done in a synthetic description is encouraging but does not demonstrate Background termination or action reliability. Timings are single samples and the previous Qwen native instance had context 262144/parallel 2; no controlled A/B speed claim. Gemma's audio_config and vision_config are present, but LM Studio's currently tested API cannot receive audio in this format. Native end-to-end audio needs a different runtime/API or integration, e.g. separately qualify mlx-vlm; it is not installed in the Freefall venv. Keep Parakeet for the immediate real-action comparison. Existing external Brain at 8765 is still Qwen until restarted with `--provider lmstudio:gemma-4-12b-it-qat --decider local --stt parakeet:v3 --stt-language it`; use the existing Brain's terminal (Ctrl+C first), no concurrent acting sessions. No Freefall source modifications.
